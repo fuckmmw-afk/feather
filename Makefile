@@ -39,6 +39,7 @@ $(PLATFORMS): deps
 		-destination "$$DEST" \
 		-derivedDataPath $(TMP)/$@ \
 		-skipPackagePluginValidation \
+		$(XCODEBUILD_EXTRA) \
 		CODE_SIGNING_ALLOWED=NO \
 		ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=NO
 

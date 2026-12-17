@@ -411,6 +411,8 @@ enum RemoteSigner {
 		let options = inOptions
 		let appUUID = app.uuid ?? UUID().uuidString
 		let appName = options.appName ?? app.name ?? "App"
+		// Always named: without it the server's signer takes an explicit profile's ID instead.
+		let bundleID = (options.appIdentifier?.isEmpty == false ? options.appIdentifier : nil) ?? app.identifier ?? ""
 		let origin = app.isSigned ? nil : Storage.shared.sourceMetadata(for: app)?.sourceAppDownloadURL
 		let fm = FileManager.default
 		let work = fm.temporaryDirectory.appendingPathComponent("SayoRemote_" + UUID().uuidString, isDirectory: true)
@@ -434,7 +436,7 @@ enum RemoteSigner {
 		if serverCanApply(options) {
 			// The server patches, injects and signs; only small files go up besides the IPA.
 			var o: [String: Any] = ["compression": 1]
-			if let b = options.appIdentifier, !b.isEmpty { o["bundle_id"] = b }
+			if !bundleID.isEmpty { o["bundle_id"] = bundleID }
 			if let v = options.appVersion, !v.isEmpty { o["version"] = v; o["short_version"] = v }
 			if options.minimumAppRequirement != .default { o["min_ios"] = options.minimumAppRequirement.rawValue }
 			if options.itunesFileSharing { o["file_sharing"] = true }
@@ -490,7 +492,9 @@ enum RemoteSigner {
 			progress(0.04, "pack")
 			let zip = try await packIPA(app: prepared, workDir: work, move: true)
 			try? await handler.clean()
-			spec["options"] = ["compression": 1]
+			var o: [String: Any] = ["compression": 1]
+			if !bundleID.isEmpty { o["bundle_id"] = bundleID }
+			spec["options"] = o
 			spec["tweaks"] = [[String: Any]]()
 			let sha = try await upload(zip) { f in Task { @MainActor in progress(0.05 + 0.4 * f, "upload") } }
 			serverStart = 0.45

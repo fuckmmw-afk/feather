@@ -22,10 +22,26 @@ jobs:
           sudo xcode-select -s "$X"
           xcodebuild -version
 
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/spm
+          key: spm-${{ hashFiles('**/Package.resolved') }}
+          restore-keys: spm-
+
+      - name: Resolve packages (with retries)
+        run: |
+          for i in 1 2 3 4 5; do
+            xcodebuild -resolvePackageDependencies -project Feather.xcodeproj -scheme Feather \
+              -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -skipPackagePluginValidation && exit 0
+            echo "retry $i"; sleep $((i * 15))
+          done
+          exit 1
+
       - name: Build (iOS only)
         run: |
           set -o pipefail
-          make iphoneos 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD|\*\*" || true
+          make iphoneos XCODEBUILD_EXTRA="-clonedSourcePackagesDirPath $RUNNER_TEMP/spm" 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD|\*\*" || true
           test -f packages/Feather.ipa
 
       - name: Errors
