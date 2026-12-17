@@ -318,7 +318,7 @@ extension SigningView {
 				}
 				let later = UIAlertAction(title: L("Later"), style: .cancel) { _ in dismiss() }
 				if options.post_installAppAfterSigned, let u = result.copy.installURL {
-					UIApplication.shared.open(u)
+					UIApplication.shared.open(u, options: [:], completionHandler: nil)
 					dismiss()
 				} else {
 					UIAlertController.showAlert(
