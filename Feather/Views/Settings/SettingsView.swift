@@ -87,6 +87,8 @@ struct SettingsView: View {
 					Text(.localized("Configure the apps way of installing, its zip compression levels, and custom modifications to apps."))
 				}
                 
+				SayoSettingsSection()
+                
 				_directories()
                 
 				Section {

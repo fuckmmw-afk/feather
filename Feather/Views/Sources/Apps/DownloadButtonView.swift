@@ -48,6 +48,8 @@ struct DownloadButtonView: View {
 							id: app.currentUniqueId,
 							sourceProvenance: _sourceProvenance()
 						)
+						// Fork: this app's tweaks from the sources come along.
+						TweakStore.shared.fetchTweaks(forApp: app.id)
 					}
 				} label: {
 					Text(.localized("Get"))

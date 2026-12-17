@@ -190,6 +190,12 @@ extension LibraryCellView {
 			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
 				selectedInstallAppPresenting = AnyApp(base: app)
 			}
+			// Fork: signed on the signing server, still there for a while.
+			if let url = RemoteSigner.remoteCopy(for: app.uuid)?.installURL {
+				Button(L("Install from Server"), systemImage: "server.rack") {
+					UIApplication.shared.open(url)
+				}
+			}
 			Button(.localized("Re-sign"), systemImage: "signature") {
 				selectedSigningAppPresenting = AnyApp(base: app)
 			}

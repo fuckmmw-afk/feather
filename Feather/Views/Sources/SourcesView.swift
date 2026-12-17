@@ -59,6 +59,25 @@ struct SourcesView: View {
 						.buttonStyle(.plain)
 					}
 					
+					// Fork: tweaks the sources offer.
+					Section {
+						NavigationLink {
+							SourceTweaksView()
+						} label: {
+							HStack(spacing: 18) {
+								Image(systemName: "puzzlepiece.extension.fill")
+									.font(.title2)
+									.foregroundStyle(.tint)
+									.frame(width: 56, height: 56)
+								NBTitleWithSubtitleView(
+									title: L("Tweaks from Sources"),
+									subtitle: L("Download tweaks and keep them up to date")
+								)
+							}
+						}
+						.buttonStyle(.plain)
+					}
+					
 					NBSection(
 						.localized("Repositories"),
 						secondary: _filteredSources.count.description
@@ -104,6 +123,7 @@ struct SourcesView: View {
 			}
 			.refreshable {
 				await viewModel.fetchSources(_sources, refresh: true)
+				await TweakStore.shared.refresh()
 			}
 			.sheet(isPresented: $_isAddingPresenting) {
 				SourcesAddView()
@@ -111,6 +131,7 @@ struct SourcesView: View {
 		}
 		.task(id: Array(_sources)) {
 			await viewModel.fetchSources(_sources)
+			await TweakStore.shared.refreshIfStale()
 		}
 		#if !NIGHTLY && !DEBUG
 		.onAppear {

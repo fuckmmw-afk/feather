@@ -110,6 +110,8 @@ class TweakHandler {
 				try await _handleDylib(at: url)
 			case "framework":
 				let destinationURL = _app.appendingPathComponent("Frameworks").appendingPathComponent(url.lastPathComponent)
+				// Same as for dylibs: a newer copy replaces the framework already in the app.
+				try _fileManager.removeFileIfNeeded(at: destinationURL)
 				try _fileManager.moveFileIfNeeded(from: url, to: destinationURL)
 				try await _handleDylib(framework: destinationURL)
 			case "bundle":
@@ -142,12 +144,19 @@ class TweakHandler {
 		
 		destinationURL = destinationURL.appendingPathComponent(url.lastPathComponent)
 		
-		
+		// A tweak of the same name already in the app (ESign/Feather/SayoSign put it there) is
+		// replaced by this one: the file is overwritten, not kept.
+		if url.standardizedFileURL != destinationURL.standardizedFileURL {
+			try _fileManager.removeFileIfNeeded(at: destinationURL)
+		}
 		try _fileManager.moveFileIfNeeded(from: url, to: destinationURL)
 		
 		guard let appexe = Bundle(url: _app)?.executableURL else {
 			return
 		}
+		
+		let newLoadPath = "\(_options.injectPath.rawValue)\(injectFolder.rawValue)\(destinationURL.lastPathComponent)"
+		_dropOtherLoadCommands(named: destinationURL.lastPathComponent, keeping: newLoadPath, in: appexe)
 		
 		// change paths because some tweaks hardlink, which is not ideal.
 		// this is not a good solution, at most this would work for basic tweaks
@@ -165,6 +174,18 @@ class TweakHandler {
 		)
 
 		_injectedDylibNames.append(destinationURL.lastPathComponent)
+	}
+	
+	/// The app may load a tweak of this name from another path (e.g. `@rpath/x.dylib` while the new
+	/// one goes to `@executable_path/Frameworks/x.dylib`): only the new load command stays.
+	private func _dropOtherLoadCommands(named name: String, keeping path: String, in executable: URL) {
+		let others = Zsign.listDylibs(appExecutable: executable.path).filter {
+			$0 != path && $0.hasPrefix("@") && ($0 as NSString).lastPathComponent == name
+		}
+		if !others.isEmpty {
+			_ = Zsign.removeDylibs(appExecutable: executable.path, using: others)
+			Logger.misc.info("Replaced load commands \(others) with \(path)")
+		}
 	}
 	
 	// Inject imported framework dir

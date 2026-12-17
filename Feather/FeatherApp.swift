@@ -13,6 +13,7 @@ import OSLog
 @main
 struct FeatherApp: App {
 	@UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+	@Environment(\.scenePhase) private var scenePhase
 	
 	let heartbeat = HeartbeatManager.shared
 	
@@ -38,6 +39,15 @@ struct FeatherApp: App {
 					)
 				}
 			}
+			.onChange(of: scenePhase) { phase in
+				// Fork: tweak updates when the app comes back, leftovers in Inbox, next background check.
+				if phase == .active {
+					IncomingFiles.scanInbox()
+					Task { await TweakStore.shared.refreshIfStale() }
+				} else if phase == .background {
+					SayoBackgroundRefresh.schedule()
+				}
+			}
 			// dear god help me
 			.onAppear {
 				if let style = UIUserInterfaceStyle(rawValue: UserDefaults.standard.integer(forKey: "Feather.userInterfaceStyle")) {
@@ -51,6 +61,10 @@ struct FeatherApp: App {
 	
 	private func _handleURL(_ url: URL) {
 		if url.scheme == "feather" {
+			/// feather://server?url=<signing server>&key=<key>
+			if url.host == "server", RemoteSigner.handleLink(url) {
+				return
+			}
 			/// feather://import-certificate?p12=<base64>&mobileprovision=<base64>&password=<base64>
 			if url.host == "import-certificate" {
 				guard
@@ -138,6 +152,7 @@ struct FeatherApp: App {
 			}
 		} else {
 			if url.pathExtension == "ipa" || url.pathExtension == "tipa" {
+				IncomingLog.add("получен «\(url.lastPathComponent)»")
 				if FileManager.default.isFileFromFileProvider(at: url) {
 					guard url.startAccessingSecurityScopedResource() else { return }
 					FR.handlePackageFile(url) { _ in }
@@ -146,6 +161,10 @@ struct FeatherApp: App {
 				}
 				
 				return
+			}
+			// Fork: anything else is judged by its contents (an IPA shared without ".ipa", a tweak).
+			if !IncomingFiles.handle(url) {
+				IncomingLog.add("не распознан: \(url.absoluteString)")
 			}
 		}
 	}
@@ -160,6 +179,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		_createDocumentsDirectories()
 		ResetView.clearWorkCache()
 		_addDefaultCertificates()
+		SayoBackgroundRefresh.setUp()
 		return true
 	}
 	

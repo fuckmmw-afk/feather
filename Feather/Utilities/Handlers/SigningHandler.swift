@@ -28,6 +28,12 @@ final class SigningHandler: NSObject {
 	// throw an error
 	var appIcon: UIImage?
 	var appCertificate: CertificatePair?
+	/// Fork: apply every modification but stop before signing (the signing server signs).
+	var onlyPrepare = false
+	/// The modified app when `onlyPrepare` is set.
+	var preparedApp: URL? { _movedAppPath }
+	/// Entitlements made by merging, for the server to use.
+	var preparedEntitlements: URL? { _options.appEntitlementsFile }
 	
 	init(app: AppInfoPresentable, options: Options = OptionsManager.shared.options) {
 		self._app = app
@@ -109,6 +115,10 @@ final class SigningHandler: NSObject {
 		
 		let handler = ZsignHandler(appUrl: movedAppPath, options: _options, cert: appCertificate)
 		try await handler.disinject()
+		
+		if onlyPrepare {
+			return
+		}
 		
 		if
 			_options.signingOption == .default,

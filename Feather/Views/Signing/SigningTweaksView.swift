@@ -13,6 +13,8 @@ struct SigningTweaksView: View {
 	@State private var _isAddingPresenting = false
 	
 	@Binding var options: Options
+	/// The app being signed, for the tweaks its sources offer.
+	var bundleID: String? = nil
 	
 	// MARK: Body
 	var body: some View {
@@ -35,6 +37,8 @@ struct SigningTweaksView: View {
 					Label(.localized("Inject into Extensions"), systemImage: "syringe")
 				}
 			}
+			
+			SigningSourceTweaksSection(bundleID: bundleID, selected: $options.sayoSourceTweaks)
 			
 			NBSection(.localized("Tweaks")) {
 				if !options.injectionFiles.isEmpty {

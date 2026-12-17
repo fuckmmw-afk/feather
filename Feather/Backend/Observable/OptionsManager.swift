@@ -135,6 +135,11 @@ struct Options: Codable, Equatable {
 	/// This will delete your imported application after signing, to save on using unneeded space.
 	var post_deleteAppAfterSigned: Bool
 	
+	// MARK: Fork
+	
+	/// Identifiers of downloaded source tweaks to inject (chosen per signing, see TweakStore).
+	var sayoSourceTweaks: [String] = []
+	
 	// MARK: - Defaults
 	static let defaultOptions = Options(
 		
