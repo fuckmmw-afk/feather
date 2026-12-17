@@ -148,7 +148,8 @@ extension ResetView {
 		let tmpDirectory = fileManager.temporaryDirectory
 		
 		if let files = try? fileManager.contentsOfDirectory(atPath: tmpDirectory.path()) {
-			for file in files {
+			// Fork: files iOS is handing over (tmp/<bundle id>-Inbox) are not work cache.
+			for file in files where !file.hasSuffix("-Inbox") {
 				try? fileManager.removeItem(atPath: tmpDirectory.appendingPathComponent(file).path())
 			}
 		}

@@ -121,7 +121,7 @@ enum IncomingFiles {
 	/// An IPA whatever its name, imported with the same progress bar as "Import from Files"
 	/// (Feather itself imported shared files silently and dropped every error).
 	static func importIPA(_ url: URL) {
-		let key = url.standardizedFileURL.path
+		let key = url.resolvingSymlinksInPath().path
 		guard !inFlight.contains(key) else {
 			IncomingLog.add("уже импортируется: \(url.lastPathComponent)")
 			return
@@ -171,22 +171,52 @@ enum IncomingFiles {
 				IncomingLog.add("импортирован в библиотеку за \(secs) с: \(url.lastPathComponent)")
 				UINotificationFeedbackGenerator().notificationOccurred(.success)
 				// Files iOS put in Documents/Inbox for us are ours to delete once imported.
-				if url.path.contains("/Documents/Inbox/") { try? fm.removeItem(at: url) }
+				if url.path.contains("/Documents/Inbox/") || url.path.contains("-Inbox/") { try? fm.removeItem(at: url) }
 			}
 		}
 	}
 
 	/// IPAs left in Documents/Inbox (the open call never came, e.g. on a cold start).
 	static func scanInbox() {
-		let inbox = URL.documentsDirectory.appendingPathComponent("Inbox")
 		let fm = FileManager.default
-		guard let files = try? fm.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil) else { return }
-		for f in files where FileKind.sniff(f) == "zip" {
-			// Young files may be the very ones onOpenURL is handling now.
-			let age = (try? f.resourceValues(forKeys: [.creationDateKey]).creationDate).map { Date().timeIntervalSince($0) } ?? 999
-			guard age > 20 else { continue }
-			IncomingLog.add("найден в Inbox: \(f.lastPathComponent)")
-			importIPA(f)
+		var dirs = [URL.documentsDirectory.appendingPathComponent("Inbox")]
+		// Newer iOS hands files over in tmp/<bundle id>-Inbox.
+		for d in (try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
+		where d.lastPathComponent.hasSuffix("-Inbox") {
+			dirs.append(d)
+		}
+		var files: [URL] = []
+		for d in dirs {
+			files += (try? fm.contentsOfDirectory(at: d, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles])) ?? []
+		}
+		let free = (try? URL.documentsDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+			.volumeAvailableCapacityForImportantUsage ?? 0
+		let freeText = ByteCountFormatter.string(fromByteCount: free, countStyle: .file)
+		if files.isEmpty {
+			IncomingLog.add("открыто: входящих файлов нет, свободно \(freeText)")
+			return
+		}
+		IncomingLog.add("открыто: входящих \(files.count) (\(files.map { $0.lastPathComponent }.joined(separator: ", "))), свободно \(freeText)")
+		for f in files {
+			let kind = FileKind.sniff(f)
+			guard kind == "zip" || kind == "dylib" || kind == "deb" else {
+				IncomingLog.add("пропущен \(f.lastPathComponent): тип \(kind ?? "?")")
+				continue
+			}
+			// iOS may still be writing a big file: import once its size stops changing.
+			let size1 = fm.sayoFileSize(f)
+			DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+				let size2 = fm.sayoFileSize(f)
+				guard size2 > 0, size1 == size2 else {
+					IncomingLog.add("\(f.lastPathComponent) ещё пишется (\(size1) → \(size2)), проверю при следующем открытии")
+					return
+				}
+				if kind == "zip" {
+					importIPA(f)
+				} else if handle(f) {
+					try? fm.removeItem(at: f)
+				}
+			}
 		}
 	}
 }
