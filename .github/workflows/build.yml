@@ -1,0 +1,39 @@
+name: Build
+
+on:
+  push:
+    branches: [main, sayo-features]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: 'true'
+
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+
+      - name: Build (iOS only)
+        run: |
+          set -o pipefail
+          make iphoneos 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD|\*\*" || true
+          test -f packages/Feather.ipa
+
+      - name: Errors
+        if: failure()
+        run: grep -E "error:" build.log | sort -u | head -80
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Feather-unsigned
+          path: packages/Feather.ipa
