@@ -27,7 +27,7 @@ struct FeatherApp: App {
 					.transition(.move(edge: .top).combined(with: .opacity))
 				VariedTabbarView()
 					.environment(\.managedObjectContext, storage.context)
-					.onOpenURL(perform: _handleURL)
+					.onOpenURL { FeatherApp.handleURL($0, from: "onOpenURL") }
 					.transition(.move(edge: .top).combined(with: .opacity))
 			}
 			.animation(.smooth, value: downloadManager.manualDownloads.description)
@@ -59,7 +59,16 @@ struct FeatherApp: App {
 		}
 	}
 	
-	private func _handleURL(_ url: URL) {
+	/// The same URL can arrive from both the scene delegate and SwiftUI's onOpenURL.
+	private static var _recentURLs: [String: Date] = [:]
+	
+	static func handleURL(_ url: URL, from origin: String) {
+		let key = url.absoluteString
+		if let t = _recentURLs[key], Date().timeIntervalSince(t) < 10 { return }
+		_recentURLs[key] = Date()
+		if url.isFileURL {
+			IncomingLog.add("\(origin): файл «\(url.lastPathComponent)» в \(url.deletingLastPathComponent().path)")
+		}
 		if url.scheme == "feather" {
 			/// feather://server?url=<signing server>&key=<key>
 			if url.host == "server", RemoteSigner.handleLink(url) {
@@ -152,7 +161,6 @@ struct FeatherApp: App {
 			}
 		} else {
 			if url.pathExtension.lowercased() == "ipa" || url.pathExtension.lowercased() == "tipa" {
-				IncomingLog.add("получен «\(url.lastPathComponent)»")
 				// Fork: with progress and errors shown (Feather imported shared files silently).
 				IncomingFiles.importIPA(url)
 				return
@@ -176,6 +184,18 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		_addDefaultCertificates()
 		SayoBackgroundRefresh.setUp()
 		return true
+	}
+	
+	// Fork: our own scene delegate too, so files from "Share → Feather" arrive even when
+	// SwiftUI's onOpenURL does not fire (it misses them on a cold start, e.g. after a big copy).
+	func application(
+		_ application: UIApplication,
+		configurationForConnecting connectingSceneSession: UISceneSession,
+		options: UIScene.ConnectionOptions
+	) -> UISceneConfiguration {
+		let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+		config.delegateClass = SayoSceneDelegate.self
+		return config
 	}
 	
 	private func _createPipeline() {
@@ -267,4 +287,23 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 		}
 	}
 
+}
+
+final class SayoSceneDelegate: NSObject, UIWindowSceneDelegate {
+	func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+		let urls = connectionOptions.urlContexts.map(\.url)
+		IncomingLog.add("запуск: ссылок \(urls.count)")
+		guard !urls.isEmpty else { return }
+		// Let the SwiftUI views come up first.
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+			urls.forEach { FeatherApp.handleURL($0, from: "запуск") }
+		}
+	}
+	
+	func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+		let urls = URLContexts.map(\.url)
+		DispatchQueue.main.async {
+			urls.forEach { FeatherApp.handleURL($0, from: "openURLContexts") }
+		}
+	}
 }
