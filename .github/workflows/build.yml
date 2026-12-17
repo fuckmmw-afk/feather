@@ -15,8 +15,8 @@ jobs:
     runs-on: ${{ vars.IOS_RUNNER || 'macos-latest' }}
     timeout-minutes: 60
     env:
-      SPM_DIR: ${{ github.workspace }}/../spm
-      DD_DIR: ${{ github.workspace }}/../dd
+      SPM_DIR: ${{ github.workspace }}-cache/spm
+      DD_DIR: ${{ github.workspace }}-cache/dd
     steps:
       - name: Checkout
         uses: actions/checkout@v4
