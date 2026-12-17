@@ -151,15 +151,10 @@ struct FeatherApp: App {
 				)
 			}
 		} else {
-			if url.pathExtension == "ipa" || url.pathExtension == "tipa" {
+			if url.pathExtension.lowercased() == "ipa" || url.pathExtension.lowercased() == "tipa" {
 				IncomingLog.add("получен «\(url.lastPathComponent)»")
-				if FileManager.default.isFileFromFileProvider(at: url) {
-					guard url.startAccessingSecurityScopedResource() else { return }
-					FR.handlePackageFile(url) { _ in }
-				} else {
-					FR.handlePackageFile(url) { _ in }
-				}
-				
+				// Fork: with progress and errors shown (Feather imported shared files silently).
+				IncomingFiles.importIPA(url)
 				return
 			}
 			// Fork: anything else is judged by its contents (an IPA shared without ".ipa", a tweak).

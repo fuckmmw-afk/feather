@@ -115,33 +115,64 @@ enum IncomingFiles {
 		}
 	}
 
-	/// An IPA whatever its name: copied with an .ipa extension, then imported as usual.
+	/// Paths being imported now, so the Inbox scan does not start the same file twice.
+	private static var inFlight = Set<String>()
+
+	/// An IPA whatever its name, imported with the same progress bar as "Import from Files"
+	/// (Feather itself imported shared files silently and dropped every error).
 	static func importIPA(_ url: URL) {
+		let key = url.standardizedFileURL.path
+		guard !inFlight.contains(key) else {
+			IncomingLog.add("уже импортируется: \(url.lastPathComponent)")
+			return
+		}
+		inFlight.insert(key)
 		let fm = FileManager.default
+		let scoped = url.startAccessingSecurityScopedResource()
 		var src = url
 		let ext = url.pathExtension.lowercased()
 		if ext != "ipa" && ext != "tipa" {
+			// Zip needs the extension; a hard link (or clone) costs nothing even for gigabytes.
 			let dir = fm.temporaryDirectory.appendingPathComponent("SayoIncoming_" + UUID().uuidString, isDirectory: true)
 			try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-			let name = url.lastPathComponent.isEmpty ? "app" : url.lastPathComponent
-			let dst = dir.appendingPathComponent(name + ".ipa")
+			let dst = dir.appendingPathComponent((url.lastPathComponent.isEmpty ? "app" : url.lastPathComponent) + ".ipa")
 			do {
-				try fm.copyItem(at: url, to: dst)
+				do { try fm.linkItem(at: url, to: dst) } catch { try fm.copyItem(at: url, to: dst) }
 				src = dst
 			} catch {
 				IncomingLog.add("не удалось скопировать: \(error.localizedDescription)")
+				if scoped { url.stopAccessingSecurityScopedResource() }
+				inFlight.remove(key)
+				UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription)
 				return
 			}
 		}
-		FR.handlePackageFile(src) { err in
-			if let err {
-				IncomingLog.add("импорт не удался: \(err.localizedDescription)")
-			} else {
-				IncomingLog.add("импортирован в библиотеку: \(url.lastPathComponent)")
-			}
+		let size = fm.sayoFileSize(src)
+		IncomingLog.add("импорт \(url.lastPathComponent) (\(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)))")
+		let dm = DownloadManager.shared
+		let dl = dm.startArchive(from: src, id: "FeatherManualDownload_\(UUID().uuidString)")
+		let started = Date()
+		FR.handlePackageFile(src, download: dl) { err in
+			if let i = dm.getDownloadIndex(by: dl.id) { dm.cancelDownload(dm.downloads[i]) }
+			if scoped { url.stopAccessingSecurityScopedResource() }
+			inFlight.remove(key)
 			if src != url { try? fm.removeItem(at: src.deletingLastPathComponent()) }
-			// Files iOS put in Documents/Inbox for us are ours to delete once imported.
-			if url.path.contains("/Documents/Inbox/") { try? fm.removeItem(at: url) }
+			let secs = Int(Date().timeIntervalSince(started))
+			if let err {
+				IncomingLog.add("импорт не удался (\(secs) с): \(err.localizedDescription)")
+				let free = (try? URL.documentsDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+					.volumeAvailableCapacityForImportantUsage ?? 0
+				UIAlertController.showAlertWithOk(
+					title: .localized("Error"),
+					message: LF("Could not import %@: %@\n\nFree space: %@", url.lastPathComponent, err.localizedDescription,
+								ByteCountFormatter.string(fromByteCount: free, countStyle: .file))
+				)
+			} else {
+				IncomingLog.add("импортирован в библиотеку за \(secs) с: \(url.lastPathComponent)")
+				UINotificationFeedbackGenerator().notificationOccurred(.success)
+				// Files iOS put in Documents/Inbox for us are ours to delete once imported.
+				if url.path.contains("/Documents/Inbox/") { try? fm.removeItem(at: url) }
+			}
 		}
 	}
 

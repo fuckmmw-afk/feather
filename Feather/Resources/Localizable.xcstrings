@@ -24780,6 +24780,23 @@
           }
         }
       }
+    },
+    "Could not import %@: %@\n\nFree space: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось импортировать %@: %@\n\nСвободно: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not import %@: %@\n\nFree space: %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
