@@ -5,10 +5,18 @@ on:
     branches: [main, sayo-features]
   workflow_dispatch:
 
+# A new push cancels the build still running for the same branch.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ${{ vars.IOS_RUNNER || 'macos-latest' }}
     timeout-minutes: 60
+    env:
+      SPM_DIR: ${{ github.workspace }}/../spm
+      DD_DIR: ${{ github.workspace }}/../dd
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -17,23 +25,33 @@ jobs:
 
       - name: Select Xcode
         run: |
-          ls -d /Applications/Xcode*.app
           X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           sudo xcode-select -s "$X"
           xcodebuild -version
 
+      # Downloaded packages (vapor, nio...): keyed by Package.resolved.
       - name: Cache Swift packages
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/spm
-          key: spm-${{ hashFiles('**/Package.resolved') }}
-          restore-keys: spm-
+          path: ${{ env.SPM_DIR }}
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
+
+      # Compiled packages: only Feather's own changed files compile again.
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.DD_DIR }}
+          key: dd-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            dd-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Package.resolved') }}-
+            dd-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Resolve packages (with retries)
         run: |
           for i in 1 2 3 4 5; do
             xcodebuild -resolvePackageDependencies -project Feather.xcodeproj -scheme Feather \
-              -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" -skipPackagePluginValidation && exit 0
+              -clonedSourcePackagesDirPath "$SPM_DIR" -skipPackagePluginValidation && exit 0
             echo "retry $i"; sleep $((i * 15))
           done
           exit 1
@@ -41,7 +59,10 @@ jobs:
       - name: Build (iOS only)
         run: |
           set -o pipefail
-          make iphoneos XCODEBUILD_EXTRA="-clonedSourcePackagesDirPath $RUNNER_TEMP/spm" 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD|\*\*" || true
+          # Test builds: no dSYM, no index store, packages from the cache, fixed DerivedData path.
+          make iphoneos TMP="$DD_DIR" XCODEBUILD_EXTRA="-clonedSourcePackagesDirPath $SPM_DIR \
+            DEBUG_INFORMATION_FORMAT=dwarf COMPILER_INDEX_STORE_ENABLE=NO" \
+            2>&1 | tee build.log | grep -E "error:|BUILD|\*\*" || true
           test -f packages/Feather.ipa
 
       - name: Errors
