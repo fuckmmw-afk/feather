@@ -56,6 +56,18 @@ jobs:
           done
           exit 1
 
+      - name: Telegram API key (Files from Telegram)
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          if [ -n "$TG_API_ID" ] && [ -n "$TG_API_HASH" ]; then
+            printf 'enum TelegramKeys {\n\tstatic let apiID = %s\n\tstatic let apiHash = "%s"\n}\n' "$TG_API_ID" "$TG_API_HASH" > Feather/Sayo/TelegramKeys.swift
+            echo "key set"
+          else
+            echo "no key: users enter their own"
+          fi
+
       - name: Build (iOS only)
         run: |
           set -o pipefail

@@ -19,6 +19,7 @@ struct LibraryView: View {
 	@State private var _selectedInstallAppPresenting: AnyApp?
 	@State private var _isImportingPresenting = false
 	@State private var _isDownloadingPresenting = false
+	@State private var _isTelegramPresenting = false // fork: Files from Telegram
 	@State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
 	@State private var _updateCheckRotation = 0.0
 	@State private var _isUpdateCheckCompleteVisible = false
@@ -227,6 +228,16 @@ struct LibraryView: View {
 				.ignoresSafeArea()
 			}
 			#endif
+			.sheet(isPresented: $_isTelegramPresenting) {
+				NavigationStack {
+					TelegramFilesView()
+						.toolbar {
+							ToolbarItem(placement: .cancellationAction) {
+								Button(.localized("Close")) { _isTelegramPresenting = false }
+							}
+						}
+				}
+			}
 			.alert(.localized("Import from URL"), isPresented: $_isDownloadingPresenting) {
 				TextField(.localized("URL"), text: $_alertDownloadString)
 					.textInputAutocapitalization(.never)
@@ -265,6 +276,9 @@ extension LibraryView {
 		}
 		Button(.localized("Import from URL"), systemImage: "globe") {
 			_isDownloadingPresenting = true
+		}
+		Button(.localized("Import from Telegram"), systemImage: "paperplane") {
+			_isTelegramPresenting = true
 		}
 	}
 }

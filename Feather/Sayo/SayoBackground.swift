@@ -120,10 +120,11 @@ enum IncomingFiles {
 
 	/// An IPA whatever its name, imported with the same progress bar as "Import from Files"
 	/// (Feather itself imported shared files silently and dropped every error).
-	static func importIPA(_ url: URL) {
+	static func importIPA(_ url: URL, onFinish: ((Bool) -> Void)? = nil) {
 		let key = url.resolvingSymlinksInPath().path
 		guard !inFlight.contains(key) else {
 			IncomingLog.add("уже импортируется: \(url.lastPathComponent)")
+			onFinish?(false)
 			return
 		}
 		inFlight.insert(key)
@@ -144,6 +145,7 @@ enum IncomingFiles {
 				if scoped { url.stopAccessingSecurityScopedResource() }
 				inFlight.remove(key)
 				UIAlertController.showAlertWithOk(title: .localized("Error"), message: error.localizedDescription)
+				onFinish?(false)
 				return
 			}
 		}
@@ -173,6 +175,7 @@ enum IncomingFiles {
 				// Files iOS put in Documents/Inbox for us are ours to delete once imported.
 				if url.path.contains("/Documents/Inbox/") || url.path.contains("-Inbox/") { try? fm.removeItem(at: url) }
 			}
+			onFinish?(err == nil)
 		}
 	}
 

@@ -1,5 +1,4 @@
 {
-  "originHash" : "be6a245634763f2c6fae010369f112a9f0a561ce4f3cf6151710a6bbb97716c2",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -224,6 +223,15 @@
       "state" : {
         "revision" : "a34201439c74b53f0fd71ef11741af7e7caf01e1",
         "version" : "1.4.2"
+      }
+    },
+    {
+      "identity" : "tdlibframework",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Swiftgram/TDLibFramework",
+      "state" : {
+        "revision" : "4f99fd1ead1681a36ab03bab7cac4423d3dee9d7",
+        "version" : "1.8.71-96f502d3"
       }
     },
     {

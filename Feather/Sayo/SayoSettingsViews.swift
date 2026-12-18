@@ -112,6 +112,9 @@ struct SayoSettingsSection: View {
 			NavigationLink(destination: RemoteSigningSettingsView()) {
 				Label(L("Signing Server"), systemImage: "server.rack")
 			}
+			NavigationLink(destination: TelegramFilesView()) {
+				Label(L("Files from Telegram"), systemImage: "paperplane")
+			}
 			NavigationLink(destination: IncomingLogView()) {
 				Label(L("Received Files"), systemImage: "tray.and.arrow.down")
 			}
